@@ -4,9 +4,14 @@
 > An ensemble machine learning system with a modern scrolling website UI —  
 > think Linear.app meets fintech risk intelligence.
 
+[![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)](https://www.python.org/)
+[![Flask](https://img.shields.io/badge/Flask-2.3+-black.svg)](https://flask.palletsprojects.com/)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-1.3+-orange.svg)](https://scikit-learn.org/)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 ---
 
-## 🌐 Website Preview
+## 🌐 Live Demo
 
 The project ships a **fully self-contained** dark-theme website at `website/index.html`.  
 Open it directly in any browser — no server required.
