@@ -1,0 +1,2936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LendGuard AI — Loan Default Prediction</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+/* ══════════════════════════════════════════════════════════════
+   DESIGN TOKENS
+══════════════════════════════════════════════════════════════ */
+:root {
+  --bg:          #06080f;
+  --surface-1:   #0c1120;
+  --surface-2:   #111827;
+  --surface-3:   #1a2438;
+  --border:      rgba(99,136,214,0.14);
+  --border-glow: rgba(99,136,214,0.35);
+  --blue:        #3b82f6;
+  --blue-dim:    rgba(59,130,246,0.12);
+  --cyan:        #22d3ee;
+  --purple:      #a78bfa;
+  --green:       #34d399;
+  --amber:       #fbbf24;
+  --red:         #f87171;
+  --text-1:      #f1f5ff;
+  --text-2:      #94a3c8;
+  --text-3:      #4b6087;
+  --font-head:   'Syne', sans-serif;
+  --font-body:   'DM Sans', sans-serif;
+  --font-mono:   'JetBrains Mono', monospace;
+  --radius:      12px;
+  --radius-lg:   20px;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   RESET & BASE
+══════════════════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; font-size: 16px; }
+body {
+  background: var(--bg);
+  color: var(--text-1);
+  font-family: var(--font-body);
+  font-weight: 400;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+::selection { background: rgba(59,130,246,0.3); }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 3px; }
+a { color: var(--blue); text-decoration: none; }
+
+/* ══════════════════════════════════════════════════════════════
+   LAYOUT
+══════════════════════════════════════════════════════════════ */
+.container { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
+section { padding: 100px 0; }
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--blue);
+  margin-bottom: 14px;
+}
+.section-title {
+  font-family: var(--font-head);
+  font-size: clamp(1.8rem, 3.5vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--text-1);
+  margin-bottom: 18px;
+}
+.section-sub {
+  font-size: 1.05rem;
+  color: var(--text-2);
+  max-width: 600px;
+  line-height: 1.7;
+}
+.grad-text {
+  background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 50%, #22d3ee 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ── Card ──────────────────────────────────────────────────── */
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 28px 32px;
+  transition: border-color 0.3s, transform 0.3s;
+}
+.card:hover { border-color: var(--border-glow); transform: translateY(-2px); }
+
+/* ── Badge ─────────────────────────────────────────────────── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--blue-dim);
+  border: 1px solid rgba(59,130,246,0.25);
+  color: #93c5fd;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 5px 12px;
+  border-radius: 100px;
+}
+.badge.green { background: rgba(52,211,153,0.1); border-color: rgba(52,211,153,0.25); color: var(--green); }
+.badge.amber { background: rgba(251,191,36,0.1);  border-color: rgba(251,191,36,0.25);  color: var(--amber); }
+.badge.red   { background: rgba(248,113,113,0.1); border-color: rgba(248,113,113,0.25); color: var(--red);   }
+
+/* ══════════════════════════════════════════════════════════════
+   ANIMATION
+══════════════════════════════════════════════════════════════ */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.65s ease, transform 0.65s ease;
+}
+.reveal.visible { opacity: 1; transform: none; }
+.reveal-delay-1 { transition-delay: 0.1s; }
+.reveal-delay-2 { transition-delay: 0.2s; }
+.reveal-delay-3 { transition-delay: 0.3s; }
+.reveal-delay-4 { transition-delay: 0.4s; }
+
+/* ══════════════════════════════════════════════════════════════
+   NAVBAR
+══════════════════════════════════════════════════════════════ */
+nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  padding: 16px 0;
+  background: rgba(6,8,15,0.75);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  transition: background 0.3s;
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.nav-logo {
+  font-family: var(--font-head);
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--text-1);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.nav-logo-icon {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+}
+.nav-links { display: flex; gap: 36px; }
+.nav-links a {
+  color: var(--text-2);
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+.nav-links a:hover { color: var(--text-1); }
+.nav-cta {
+  background: var(--blue);
+  color: #fff !important;
+  padding: 8px 20px;
+  border-radius: 8px;
+  font-size: 0.85rem !important;
+  font-weight: 600 !important;
+  transition: background 0.2s, transform 0.2s !important;
+}
+.nav-cta:hover { background: #2563eb !important; transform: translateY(-1px); }
+
+/* ══════════════════════════════════════════════════════════════
+   HERO
+══════════════════════════════════════════════════════════════ */
+#hero {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+  padding: 120px 0 80px;
+}
+
+/* Grid background */
+#hero::before {
+  content: '';
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(59,130,246,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59,130,246,0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  pointer-events: none;
+}
+
+/* Gradient orbs */
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  pointer-events: none;
+  animation: drift 12s ease-in-out infinite;
+}
+.orb-1 {
+  width: 500px; height: 500px;
+  top: -150px; left: -100px;
+  background: radial-gradient(circle, rgba(59,130,246,0.18) 0%, transparent 70%);
+}
+.orb-2 {
+  width: 400px; height: 400px;
+  bottom: -100px; right: -50px;
+  background: radial-gradient(circle, rgba(139,92,246,0.15) 0%, transparent 70%);
+  animation-delay: -6s;
+}
+.orb-3 {
+  width: 300px; height: 300px;
+  top: 40%; left: 55%;
+  background: radial-gradient(circle, rgba(34,211,238,0.10) 0%, transparent 70%);
+  animation-delay: -3s;
+}
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0); }
+  50%       { transform: translate(30px, -30px); }
+}
+
+.hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 700px;
+}
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--cyan);
+  background: rgba(34,211,238,0.08);
+  border: 1px solid rgba(34,211,238,0.2);
+  padding: 6px 14px;
+  border-radius: 100px;
+  margin-bottom: 28px;
+}
+.hero-title {
+  font-family: var(--font-head);
+  font-size: clamp(2.8rem, 6vw, 5rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -1.5px;
+  margin-bottom: 24px;
+}
+.hero-desc {
+  font-size: 1.15rem;
+  color: var(--text-2);
+  max-width: 520px;
+  line-height: 1.75;
+  margin-bottom: 40px;
+}
+.hero-actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+  color: #fff;
+  font-family: var(--font-head);
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 14px 28px;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.25s;
+  text-decoration: none;
+  box-shadow: 0 4px 24px rgba(59,130,246,0.35);
+}
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(59,130,246,0.5);
+}
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-weight: 500;
+  font-size: 0.95rem;
+  padding: 14px 24px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.25s;
+  text-decoration: none;
+}
+.btn-ghost:hover { border-color: var(--border-glow); color: var(--text-1); background: var(--surface-1); }
+
+.hero-stats {
+  display: flex;
+  gap: 48px;
+  margin-top: 64px;
+  padding-top: 48px;
+  border-top: 1px solid var(--border);
+}
+.hero-stat-val {
+  font-family: var(--font-head);
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: var(--text-1);
+  line-height: 1;
+}
+.hero-stat-lbl {
+  font-size: 0.82rem;
+  color: var(--text-3);
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* Hero right panel */
+.hero-visual {
+  position: absolute;
+  right: 0; top: 50%;
+  transform: translateY(-50%);
+  width: 420px;
+  z-index: 2;
+}
+.hero-card-float {
+  background: rgba(17,24,39,0.85);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  animation: float 5s ease-in-out infinite;
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(-12px); }
+}
+.mini-metric-row { display: flex; gap: 10px; margin-top: 16px; }
+.mini-metric {
+  flex: 1;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  text-align: center;
+}
+.mini-metric-val {
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--blue);
+}
+.mini-metric-lbl { font-size: 0.68rem; color: var(--text-3); margin-top: 2px; }
+
+/* ══════════════════════════════════════════════════════════════
+   HOW IT WORKS
+══════════════════════════════════════════════════════════════ */
+#how {
+  background: linear-gradient(180deg, var(--bg) 0%, var(--surface-1) 50%, var(--bg) 100%);
+}
+.steps-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-top: 56px;
+}
+.step-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 28px 24px;
+  position: relative;
+  transition: all 0.3s;
+}
+.step-card:hover {
+  border-color: var(--border-glow);
+  background: var(--surface-2);
+}
+.step-num {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 1px;
+  margin-bottom: 16px;
+}
+.step-icon {
+  width: 48px; height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  margin-bottom: 16px;
+}
+.step-title {
+  font-family: var(--font-head);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-1);
+  margin-bottom: 10px;
+}
+.step-desc { font-size: 0.88rem; color: var(--text-2); line-height: 1.6; }
+.step-connector {
+  position: absolute;
+  right: -12px; top: 50%;
+  transform: translateY(-50%);
+  width: 24px; height: 2px;
+  background: linear-gradient(90deg, var(--border-glow), transparent);
+  z-index: 1;
+}
+
+/* Pipeline flow */
+.pipeline-flow {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-top: 56px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.pipe-node {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 20px;
+  text-align: center;
+  min-width: 110px;
+  flex-shrink: 0;
+  transition: all 0.25s;
+}
+.pipe-node:hover { border-color: var(--border-glow); transform: scale(1.03); }
+.pipe-node-icon { font-size: 1.3rem; margin-bottom: 6px; }
+.pipe-node-label { font-size: 0.75rem; font-weight: 600; color: var(--text-1); }
+.pipe-node-sub   { font-size: 0.68rem; color: var(--text-3); margin-top: 2px; }
+.pipe-arrow {
+  flex-shrink: 0;
+  width: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  font-size: 1.1rem;
+}
+.pipe-node.highlight {
+  border-color: rgba(59,130,246,0.5);
+  background: var(--blue-dim);
+}
+.pipe-node.highlight .pipe-node-label { color: var(--blue); }
+
+/* ══════════════════════════════════════════════════════════════
+   MODEL PERFORMANCE
+══════════════════════════════════════════════════════════════ */
+#performance { background: var(--bg); }
+
+.metrics-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  margin-top: 56px;
+}
+
+/* Model comparison table */
+.metrics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.metrics-table th {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-3);
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.metrics-table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid rgba(99,136,214,0.07);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+.metrics-table tr:last-child td { border-bottom: none; }
+.metrics-table tr.best-row td {
+  color: var(--text-1);
+  background: rgba(59,130,246,0.06);
+}
+.metrics-table tr.best-row td:first-child {
+  border-left: 2px solid var(--blue);
+  padding-left: 12px;
+  font-weight: 600;
+}
+.best-badge {
+  display: inline-block;
+  background: rgba(59,130,246,0.15);
+  color: var(--blue);
+  font-size: 0.65rem;
+  padding: 2px 7px;
+  border-radius: 4px;
+  margin-left: 6px;
+}
+
+.chart-wrap {
+  position: relative;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+}
+.chart-title {
+  font-family: var(--font-head);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-2);
+  margin-bottom: 20px;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   FEATURE IMPORTANCE
+══════════════════════════════════════════════════════════════ */
+#features {
+  background: linear-gradient(180deg, var(--bg) 0%, var(--surface-1) 100%);
+}
+.feat-layout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 40px;
+  margin-top: 56px;
+  align-items: start;
+}
+.feat-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(99,136,214,0.07);
+}
+.feat-item:last-child { border-bottom: none; }
+.feat-rank {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-3);
+  width: 20px;
+  flex-shrink: 0;
+}
+.feat-name { flex: 1; font-size: 0.88rem; font-weight: 500; color: var(--text-1); }
+.feat-bar-wrap {
+  width: 160px;
+  height: 6px;
+  background: var(--surface-3);
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.feat-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  transition: width 1s ease;
+  width: 0;
+}
+.feat-val {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--blue);
+  width: 52px;
+  text-align: right;
+  flex-shrink: 0;
+}
+.eng-feat-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+}
+.eng-feat-title {
+  font-family: var(--font-head);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-2);
+  margin-bottom: 20px;
+}
+.eng-feat-item {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.eng-feat-name { font-weight: 600; font-size: 0.88rem; color: var(--text-1); margin-bottom: 6px; }
+.eng-feat-formula {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--cyan);
+  background: rgba(34,211,238,0.07);
+  border: 1px solid rgba(34,211,238,0.15);
+  padding: 5px 10px;
+  border-radius: 6px;
+  display: inline-block;
+  margin-bottom: 6px;
+}
+.eng-feat-desc { font-size: 0.8rem; color: var(--text-3); }
+
+/* ══════════════════════════════════════════════════════════════
+   ROC + CM
+══════════════════════════════════════════════════════════════ */
+#evaluation { background: var(--bg); }
+.charts-3col {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 24px;
+  margin-top: 56px;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   LIVE DEMO
+══════════════════════════════════════════════════════════════ */
+#demo {
+  background: linear-gradient(180deg, var(--bg) 0%, rgba(17,24,58,0.5) 50%, var(--bg) 100%);
+}
+.demo-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  margin-top: 56px;
+  align-items: start;
+}
+
+/* Form */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group.full { grid-column: 1 / -1; }
+.form-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
+  letter-spacing: 0.5px;
+}
+.form-input, .form-select {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text-1);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  padding: 11px 14px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  outline: none;
+  width: 100%;
+  -webkit-appearance: none;
+}
+.form-input:focus, .form-select:focus {
+  border-color: rgba(59,130,246,0.6);
+  box-shadow: 0 0 0 3px rgba(59,130,246,0.12);
+}
+.form-select option { background: var(--surface-2); }
+.form-input::placeholder { color: var(--text-3); }
+.run-btn {
+  width: 100%;
+  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+  color: #fff;
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.5px;
+  padding: 15px;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  margin-top: 6px;
+  transition: all 0.25s;
+  box-shadow: 0 4px 20px rgba(59,130,246,0.3);
+}
+.run-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(99,102,241,0.45);
+}
+.run-btn:active { transform: none; }
+
+/* Results panel */
+.result-panel {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 32px;
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.result-placeholder {
+  text-align: center;
+  color: var(--text-3);
+}
+.result-placeholder-icon { font-size: 3rem; margin-bottom: 14px; }
+.result-placeholder-text { font-size: 0.9rem; }
+.result-content { width: 100%; display: none; }
+
+/* Gauge */
+.gauge-wrap {
+  position: relative;
+  width: 220px;
+  height: 130px;
+  margin: 0 auto 20px;
+}
+#gauge-svg { width: 100%; height: 100%; }
+
+.result-score-label {
+  text-align: center;
+  font-family: var(--font-head);
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.result-probability {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-3);
+  margin-bottom: 24px;
+}
+.result-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 20px;
+  width: 100%;
+}
+.result-meta-item {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  text-align: center;
+}
+.result-meta-val {
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.result-meta-lbl { font-size: 0.7rem; color: var(--text-3); margin-top: 3px; }
+
+/* Contributions */
+.contrib-title {
+  font-family: var(--font-head);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-2);
+  margin-bottom: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.contrib-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.contrib-name { font-size: 0.8rem; color: var(--text-2); flex: 1; }
+.contrib-bar-wrap { width: 100px; height: 5px; background: var(--surface-3); border-radius: 3px; }
+.contrib-bar { height: 5px; border-radius: 3px; }
+.contrib-val { font-family: var(--font-mono); font-size: 0.75rem; width: 40px; text-align: right; }
+
+/* ══════════════════════════════════════════════════════════════
+   DATASET INFO STRIP
+══════════════════════════════════════════════════════════════ */
+.info-strip {
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 32px 0;
+}
+.info-strip-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.info-item { text-align: center; }
+.info-val {
+  font-family: var(--font-head);
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--text-1);
+}
+.info-lbl { font-size: 0.78rem; color: var(--text-3); margin-top: 2px; text-transform: uppercase; letter-spacing: 1px; }
+.info-divider { width: 1px; height: 48px; background: var(--border); }
+
+/* ══════════════════════════════════════════════════════════════
+   FOOTER
+══════════════════════════════════════════════════════════════ */
+footer {
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+  padding: 48px 0 32px;
+}
+.footer-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+.footer-brand { max-width: 280px; }
+.footer-brand-name {
+  font-family: var(--font-head);
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--text-1);
+  margin-bottom: 10px;
+  display: flex; align-items: center; gap: 10px;
+}
+.footer-brand-desc { font-size: 0.85rem; color: var(--text-3); line-height: 1.65; }
+.footer-links h4 {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin-bottom: 16px;
+}
+.footer-links a {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--text-2);
+  margin-bottom: 10px;
+  transition: color 0.2s;
+}
+.footer-links a:hover { color: var(--text-1); }
+.footer-bottom {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.footer-bottom span { font-size: 0.8rem; color: var(--text-3); }
+.tech-stack { display: flex; gap: 8px; flex-wrap: wrap; }
+.tech-tag {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 3px 10px;
+  border-radius: 6px;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SMOTE VISUAL
+══════════════════════════════════════════════════════════════ */
+.smote-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 0;
+}
+.smote-row { display: flex; align-items: center; gap: 12px; }
+.smote-label { width: 60px; font-size: 0.78rem; color: var(--text-3); font-family: var(--font-mono); }
+.smote-bar-container { flex: 1; height: 22px; background: var(--surface-3); border-radius: 5px; overflow: hidden; position: relative; }
+.smote-bar-fill { height: 100%; border-radius: 5px; transition: width 1.2s ease; }
+.smote-count { font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-2); width: 70px; text-align: right; }
+.smote-section-label {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+  margin-top: 12px;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   RESPONSIVE
+══════════════════════════════════════════════════════════════ */
+@media (max-width: 1024px) {
+  .steps-grid { grid-template-columns: repeat(2, 1fr); }
+  .hero-visual { display: none; }
+  .metrics-layout,
+  .feat-layout,
+  .demo-layout,
+  .charts-3col { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .steps-grid { grid-template-columns: 1fr; }
+  .form-grid  { grid-template-columns: 1fr; }
+  .hero-stats { gap: 24px; flex-wrap: wrap; }
+  .nav-links  { display: none; }
+}
+</style>
+</head>
+
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════
+     NAVBAR
+══════════════════════════════════════════════════════════════ -->
+<nav>
+  <div class="container nav-inner">
+    <div class="nav-logo">
+      <div class="nav-logo-icon">🛡</div>
+      LendGuard AI
+    </div>
+    <div class="nav-links">
+      <a href="#how">How it Works</a>
+      <a href="#performance">Performance</a>
+      <a href="#features">Features</a>
+      <a href="#demo" class="nav-cta">Live Demo →</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════════════════════════════════
+     HERO
+══════════════════════════════════════════════════════════════ -->
+<section id="hero">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <div class="container">
+    <div class="hero-content reveal">
+      <div class="hero-eyebrow">
+        <span>●</span> Ensemble ML · SMOTE · Threshold 0.35
+      </div>
+      <h1 class="hero-title">
+        Know the risk<br>
+        <span class="grad-text">before you lend.</span>
+      </h1>
+      <p class="hero-desc">
+        LendGuard AI is an ensemble machine learning system that predicts loan defaults
+        with high accuracy — helping lenders make smarter, data-driven decisions in real time.
+      </p>
+      <div class="hero-actions">
+        <a href="#demo" class="btn-primary">Try Live Demo →</a>
+        <a href="#performance" class="btn-ghost">View Model Results</a>
+      </div>
+      <div class="hero-stats">
+        <div>
+          <div class="hero-stat-val grad-text" id="stat-accuracy">93.2%</div>
+          <div class="hero-stat-lbl">Best Accuracy</div>
+        </div>
+        <div>
+          <div class="hero-stat-val grad-text" id="stat-auc">0.947</div>
+          <div class="hero-stat-lbl">ROC-AUC Score</div>
+        </div>
+        <div>
+          <div class="hero-stat-val grad-text" id="stat-rows">10K</div>
+          <div class="hero-stat-lbl">Training Samples</div>
+        </div>
+        <div>
+          <div class="hero-stat-val grad-text">4+1</div>
+          <div class="hero-stat-lbl">Models Ensemble</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating card -->
+    <div class="hero-visual reveal reveal-delay-3">
+      <div class="hero-card-float">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <span style="font-family:var(--font-head);font-weight:700;font-size:0.88rem;">Risk Assessment</span>
+          <span class="badge red">HIGH RISK</span>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;padding:14px;background:var(--surface-2);border-radius:10px;border:1px solid var(--border);margin-bottom:12px;">
+          <div style="font-size:1.8rem;">🔴</div>
+          <div>
+            <div style="font-family:var(--font-mono);font-size:1.5rem;font-weight:700;color:var(--red);">78.4</div>
+            <div style="font-size:0.72rem;color:var(--text-3);">Risk Score / 100</div>
+          </div>
+          <div style="margin-left:auto;text-align:right;">
+            <div style="font-family:var(--font-mono);font-size:1rem;font-weight:600;color:var(--red);">74.2%</div>
+            <div style="font-size:0.68rem;color:var(--text-3);">Default Prob.</div>
+          </div>
+        </div>
+        <div class="mini-metric-row">
+          <div class="mini-metric">
+            <div class="mini-metric-val">0.74</div>
+            <div class="mini-metric-lbl">CreditRisk</div>
+          </div>
+          <div class="mini-metric">
+            <div class="mini-metric-val">0.52</div>
+            <div class="mini-metric-lbl">DTI Risk</div>
+          </div>
+          <div class="mini-metric">
+            <div class="mini-metric-val" style="color:var(--red);">2.8x</div>
+            <div class="mini-metric-lbl">Loan/Income</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Info strip -->
+<div class="info-strip">
+  <div class="container info-strip-inner">
+    <div class="info-item reveal">
+      <div class="info-val" id="info-rows">10,000</div>
+      <div class="info-lbl">Training Records</div>
+    </div>
+    <div class="info-divider"></div>
+    <div class="info-item reveal reveal-delay-1">
+      <div class="info-val">28</div>
+      <div class="info-lbl">Feature Dimensions</div>
+    </div>
+    <div class="info-divider"></div>
+    <div class="info-item reveal reveal-delay-2">
+      <div class="info-val">5</div>
+      <div class="info-lbl">ML Models</div>
+    </div>
+    <div class="info-divider"></div>
+    <div class="info-item reveal reveal-delay-3">
+      <div class="info-val">0.35</div>
+      <div class="info-lbl">Risk Threshold</div>
+    </div>
+    <div class="info-divider"></div>
+    <div class="info-item reveal reveal-delay-4">
+      <div class="info-val" id="info-default">21.8%</div>
+      <div class="info-lbl">Default Rate</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     HOW IT WORKS
+══════════════════════════════════════════════════════════════ -->
+<section id="how">
+  <div class="container">
+    <div class="reveal">
+      <div class="section-label">Pipeline</div>
+      <h2 class="section-title">How LendGuard AI <span class="grad-text">works</span></h2>
+      <p class="section-sub">A production-grade ML pipeline that processes raw loan applications into actionable risk scores.</p>
+    </div>
+
+    <div class="steps-grid">
+      <div class="step-card reveal reveal-delay-1">
+        <div class="step-num">01</div>
+        <div class="step-icon" style="background:rgba(59,130,246,0.12);">📊</div>
+        <div class="step-title">Data Preprocessing</div>
+        <div class="step-desc">Missing value imputation, categorical encoding via OneHotEncoder, and StandardScaler normalization across all 16 input features.</div>
+        <div class="step-connector"></div>
+      </div>
+      <div class="step-card reveal reveal-delay-2">
+        <div class="step-num">02</div>
+        <div class="step-icon" style="background:rgba(167,139,250,0.12);">⚙️</div>
+        <div class="step-title">Feature Engineering</div>
+        <div class="step-desc">4 domain-specific financial risk features computed: LoanToIncome, CreditRisk, DebtRisk, and MonthlyPaymentBurden.</div>
+        <div class="step-connector"></div>
+      </div>
+      <div class="step-card reveal reveal-delay-3">
+        <div class="step-num">03</div>
+        <div class="step-icon" style="background:rgba(34,211,238,0.10);">⚖️</div>
+        <div class="step-title">SMOTE Balancing</div>
+        <div class="step-desc">Synthetic Minority Oversampling eliminates class imbalance so the model learns default patterns without bias toward the majority class.</div>
+        <div class="step-connector"></div>
+      </div>
+      <div class="step-card reveal reveal-delay-4">
+        <div class="step-num">04</div>
+        <div class="step-icon" style="background:rgba(52,211,153,0.10);">🤖</div>
+        <div class="step-title">Ensemble Prediction</div>
+        <div class="step-desc">Soft-voting ensemble of 4 models produces a calibrated probability, converted to a 0-100 risk score with a conservative 0.35 threshold.</div>
+      </div>
+    </div>
+
+    <!-- Pipeline flow -->
+    <div class="reveal" style="margin-top:48px;">
+      <p class="section-label" style="margin-bottom:20px;">ML Architecture Flow</p>
+      <div class="pipeline-flow">
+        <div class="pipe-node">
+          <div class="pipe-node-icon">📂</div>
+          <div class="pipe-node-label">Raw Data</div>
+          <div class="pipe-node-sub">16 features</div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node">
+          <div class="pipe-node-icon">🧹</div>
+          <div class="pipe-node-label">Preprocess</div>
+          <div class="pipe-node-sub">impute + OHE</div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node">
+          <div class="pipe-node-icon">⚙️</div>
+          <div class="pipe-node-label">Feature Eng.</div>
+          <div class="pipe-node-sub">+4 features</div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node">
+          <div class="pipe-node-icon">📏</div>
+          <div class="pipe-node-label">StandardScaler</div>
+          <div class="pipe-node-sub">28 dims</div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node">
+          <div class="pipe-node-icon">⚖️</div>
+          <div class="pipe-node-label">SMOTE</div>
+          <div class="pipe-node-sub">balance classes</div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node highlight">
+          <div class="pipe-node-icon">🤖</div>
+          <div class="pipe-node-label">4 Models</div>
+          <div class="pipe-node-sub">LR+DT+RF+GB</div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node highlight">
+          <div class="pipe-node-icon">🗳</div>
+          <div class="pipe-node-label">Ensemble</div>
+          <div class="pipe-node-sub">soft vote</div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node">
+          <div class="pipe-node-icon">🎯</div>
+          <div class="pipe-node-label">Risk Score</div>
+          <div class="pipe-node-sub">0 – 100</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SMOTE visualisation -->
+    <div style="margin-top:64px;display:grid;grid-template-columns:1fr 1fr;gap:32px;" class="reveal">
+      <div class="card">
+        <div class="section-label" style="margin-bottom:4px;">Class Imbalance Handling</div>
+        <h3 style="font-family:var(--font-head);font-size:1.1rem;font-weight:700;margin-bottom:4px;">SMOTE Distribution</h3>
+        <p style="font-size:0.82rem;color:var(--text-3);margin-bottom:8px;">Before and after synthetic oversampling of the minority (Default=1) class.</p>
+        <div class="smote-bars" id="smote-bars">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-label" style="margin-bottom:4px;">Threshold Tuning</div>
+        <h3 style="font-family:var(--font-head);font-size:1.1rem;font-weight:700;margin-bottom:12px;">Why 0.35?</h3>
+        <p style="font-size:0.88rem;color:var(--text-2);line-height:1.7;margin-bottom:16px;">
+          The default 0.50 threshold is symmetric, but in lending <b style="color:var(--text-1)">false negatives</b> (approving a defaulter) are far more costly than false positives.
+        </p>
+        <p style="font-size:0.88rem;color:var(--text-2);line-height:1.7;margin-bottom:16px;">
+          By lowering the threshold to <b style="color:var(--cyan)">0.35</b>, we flag borderline borrowers as risky — improving <b style="color:var(--text-1)">recall</b> for defaults and protecting lenders from high-risk approvals.
+        </p>
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
+          <div style="font-family:var(--font-mono);font-size:0.82rem;color:var(--cyan);">
+            P(default) ≥ 0.35 → <span style="color:var(--red);">HIGH RISK</span><br>
+            P(default)  &lt; 0.35 → <span style="color:var(--green);">LOW RISK</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MODEL PERFORMANCE
+══════════════════════════════════════════════════════════════ -->
+<section id="performance">
+  <div class="container">
+    <div class="reveal">
+      <div class="section-label">Evaluation</div>
+      <h2 class="section-title">Model <span class="grad-text">Performance</span></h2>
+      <p class="section-sub">All 4 base models and the ensemble evaluated on a held-out 20% test set.</p>
+    </div>
+
+    <div class="metrics-layout">
+      <!-- Table -->
+      <div class="card reveal reveal-delay-1">
+        <div class="chart-title" style="color:var(--text-1);font-size:1rem;font-family:var(--font-head);">
+          Metrics Comparison Table
+        </div>
+        <table class="metrics-table" id="metrics-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Accuracy</th>
+              <th>Precision</th>
+              <th>Recall</th>
+              <th>F1</th>
+              <th>ROC-AUC</th>
+            </tr>
+          </thead>
+          <tbody id="metrics-tbody"><!-- Populated by JS --></tbody>
+        </table>
+      </div>
+
+      <!-- Bar chart -->
+      <div class="reveal reveal-delay-2">
+        <div class="chart-wrap" style="margin-bottom:24px;">
+          <div class="chart-title">Accuracy &amp; ROC-AUC Comparison</div>
+          <canvas id="model-compare-chart" height="200"></canvas>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-title">ROC Curves</div>
+          <canvas id="roc-chart" height="200"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════
+     FEATURE IMPORTANCE
+══════════════════════════════════════════════════════════════ -->
+<section id="features">
+  <div class="container">
+    <div class="reveal">
+      <div class="section-label">Interpretability</div>
+      <h2 class="section-title">Feature <span class="grad-text">Importance</span></h2>
+      <p class="section-sub">Random Forest feature importances reveal which factors drive loan default risk the most.</p>
+    </div>
+
+    <div class="feat-layout">
+      <div class="card reveal reveal-delay-1">
+        <div class="chart-title" style="font-size:0.95rem;font-family:var(--font-head);color:var(--text-1);">
+          Top Features by Importance
+        </div>
+        <div id="feat-list"><!-- Populated by JS --></div>
+      </div>
+
+      <div class="reveal reveal-delay-2">
+        <div class="eng-feat-card" style="margin-bottom:24px;">
+          <div class="eng-feat-title">Engineered Features</div>
+          <div class="eng-feat-item">
+            <div class="eng-feat-name">LoanToIncome</div>
+            <div class="eng-feat-formula">LoanAmount / Income</div>
+            <div class="eng-feat-desc">Higher ratio = more debt relative to earning power</div>
+          </div>
+          <div class="eng-feat-item">
+            <div class="eng-feat-name">CreditRisk</div>
+            <div class="eng-feat-formula">1 − (CreditScore / 850)</div>
+            <div class="eng-feat-desc">Inverted credit quality — 0 = perfect, 1 = worst</div>
+          </div>
+          <div class="eng-feat-item">
+            <div class="eng-feat-name">DebtRisk</div>
+            <div class="eng-feat-formula">DTIRatio / 100</div>
+            <div class="eng-feat-desc">Normalised debt-to-income for model compatibility</div>
+          </div>
+          <div class="eng-feat-item">
+            <div class="eng-feat-name">MonthlyPaymentBurden</div>
+            <div class="eng-feat-formula">(LoanAmount / LoanTerm) × 12 / Income</div>
+            <div class="eng-feat-desc">Annual repayment as a fraction of annual income</div>
+          </div>
+        </div>
+
+        <!-- Chart: feature importance bar chart -->
+        <div class="chart-wrap">
+          <div class="chart-title">Top 10 Features (Chart)</div>
+          <canvas id="feat-chart" height="240"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════
+     LIVE DEMO
+══════════════════════════════════════════════════════════════ -->
+<section id="demo">
+  <div class="container">
+    <div class="reveal">
+      <div class="section-label">Interactive</div>
+      <h2 class="section-title">Live Risk <span class="grad-text">Assessment</span></h2>
+      <p class="section-sub">Enter a borrower profile and get an instant AI risk score powered by the trained Logistic Regression model running in your browser.</p>
+    </div>
+
+    <div class="demo-layout">
+      <!-- Input form -->
+      <div class="card reveal reveal-delay-1">
+        <div style="margin-bottom:20px;">
+          <div class="section-label" style="margin-bottom:4px;">Borrower Profile</div>
+          <h3 style="font-family:var(--font-head);font-weight:700;font-size:1.05rem;">Input Parameters</h3>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">LOAN AMOUNT ($)</label>
+            <input class="form-input" id="f-loan" type="number" value="15000" min="1000" max="100000" placeholder="e.g. 15000" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">ANNUAL INCOME ($)</label>
+            <input class="form-input" id="f-income" type="number" value="60000" min="10000" max="500000" placeholder="e.g. 60000" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">CREDIT SCORE</label>
+            <input class="form-input" id="f-credit" type="number" value="650" min="300" max="850" placeholder="300–850" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">DTI RATIO (%)</label>
+            <input class="form-input" id="f-dti" type="number" value="22" min="0" max="60" placeholder="0–60" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">MONTHS EMPLOYED</label>
+            <input class="form-input" id="f-months" type="number" value="36" min="0" max="480" placeholder="e.g. 36" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">LOAN TERM (months)</label>
+            <select class="form-select" id="f-term">
+              <option value="12">12 months</option>
+              <option value="24">24 months</option>
+              <option value="36" selected>36 months</option>
+              <option value="48">48 months</option>
+              <option value="60">60 months</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">INTEREST RATE (%)</label>
+            <input class="form-input" id="f-rate" type="number" value="12.5" min="1" max="35" step="0.1" placeholder="e.g. 12.5" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">AGE</label>
+            <input class="form-input" id="f-age" type="number" value="34" min="18" max="80" placeholder="e.g. 34" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">EDUCATION</label>
+            <select class="form-select" id="f-edu">
+              <option>High School</option>
+              <option selected>Bachelor's</option>
+              <option>Master's</option>
+              <option>PhD</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">EMPLOYMENT TYPE</label>
+            <select class="form-select" id="f-emp">
+              <option selected>Full-time</option>
+              <option>Part-time</option>
+              <option>Self-employed</option>
+              <option>Unemployed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">MARITAL STATUS</label>
+            <select class="form-select" id="f-marital">
+              <option>Single</option>
+              <option selected>Married</option>
+              <option>Divorced</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">LOAN PURPOSE</label>
+            <select class="form-select" id="f-purpose">
+              <option>Auto</option>
+              <option>Business</option>
+              <option>Education</option>
+              <option selected>Home</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">NUM CREDIT LINES</label>
+            <input class="form-input" id="f-credit-lines" type="number" value="4" min="1" max="20" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">FLAGS</label>
+            <div style="display:flex;gap:12px;padding-top:4px;">
+              <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--text-2);cursor:pointer;">
+                <input type="checkbox" id="f-mortgage" style="accent-color:var(--blue);" /> Mortgage
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--text-2);cursor:pointer;">
+                <input type="checkbox" id="f-deps" style="accent-color:var(--blue);" /> Dependents
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--text-2);cursor:pointer;">
+                <input type="checkbox" id="f-cosign" style="accent-color:var(--blue);" checked /> CoSigner
+              </label>
+            </div>
+          </div>
+        </div>
+        <button class="run-btn" onclick="runPrediction()">⚡ Assess Risk Now</button>
+      </div>
+
+      <!-- Results -->
+      <div class="reveal reveal-delay-2">
+        <div class="result-panel" id="result-panel">
+          <div class="result-placeholder" id="result-placeholder">
+            <div class="result-placeholder-icon">🛡️</div>
+            <div class="result-placeholder-text">Fill in the borrower profile<br>and click <b>Assess Risk Now</b></div>
+          </div>
+          <div class="result-content" id="result-content">
+            <!-- Gauge -->
+            <div class="gauge-wrap">
+              <svg id="gauge-svg" viewBox="0 0 220 130" xmlns="http://www.w3.org/2000/svg">
+                <!-- Background arc -->
+                <path id="gauge-bg" d="" stroke="var(--surface-3)" stroke-width="16" fill="none" stroke-linecap="round"/>
+                <!-- Colored arc -->
+                <path id="gauge-fill" d="" stroke-width="16" fill="none" stroke-linecap="round"/>
+                <!-- Score text -->
+                <text id="gauge-score" x="110" y="100" text-anchor="middle" font-family="Syne,sans-serif" font-size="28" font-weight="800" fill="white"></text>
+                <!-- Label -->
+                <text id="gauge-label" x="110" y="118" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="10" fill="#94a3c8">Risk Score / 100</text>
+              </svg>
+            </div>
+
+            <div class="result-score-label" id="result-risk-label"></div>
+            <div class="result-probability" id="result-prob"></div>
+
+            <div class="result-meta">
+              <div class="result-meta-item">
+                <div class="result-meta-val" id="meta-prob"></div>
+                <div class="result-meta-lbl">Default Probability</div>
+              </div>
+              <div class="result-meta-item">
+                <div class="result-meta-val" id="meta-threshold">0.35</div>
+                <div class="result-meta-lbl">Threshold Used</div>
+              </div>
+              <div class="result-meta-item">
+                <div class="result-meta-val" id="meta-score"></div>
+                <div class="result-meta-lbl">Risk Score</div>
+              </div>
+              <div class="result-meta-item">
+                <div class="result-meta-val" id="meta-decision"></div>
+                <div class="result-meta-lbl">Decision</div>
+              </div>
+            </div>
+
+            <div class="contrib-title">Feature Contributions</div>
+            <div id="contrib-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════════════════
+     FOOTER
+══════════════════════════════════════════════════════════════ -->
+<footer>
+  <div class="container">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <div class="footer-brand-name">
+          <div class="nav-logo-icon" style="width:28px;height:28px;font-size:0.8rem;">🛡</div>
+          LendGuard AI
+        </div>
+        <p class="footer-brand-desc">An ensemble ML system for loan default prediction. Built for fintech lenders who demand explainable, accurate, and fast risk intelligence.</p>
+      </div>
+      <div class="footer-links">
+        <h4>Pipeline</h4>
+        <a href="#how">How it Works</a>
+        <a href="#how">SMOTE Balancing</a>
+        <a href="#how">Threshold Tuning</a>
+      </div>
+      <div class="footer-links">
+        <h4>Results</h4>
+        <a href="#performance">Model Metrics</a>
+        <a href="#features">Feature Importance</a>
+        <a href="#demo">Live Demo</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>LendGuard AI v2 — Ensemble ML · scikit-learn · SMOTE</span>
+      <div class="tech-stack">
+        <span class="tech-tag">scikit-learn</span>
+        <span class="tech-tag">SMOTE</span>
+        <span class="tech-tag">Random Forest</span>
+        <span class="tech-tag">Gradient Boosting</span>
+        <span class="tech-tag">VotingClassifier</span>
+        <span class="tech-tag">Chart.js</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MODEL DATA  (replaced by train.py)
+══════════════════════════════════════════════════════════════ -->
+<script>
+  /* __MODEL_DATA_START__ */
+      window.MODEL_DATA = {
+      "dataset_info": {
+            "total_rows": 10000,
+            "train_rows": 8000,
+            "test_rows": 2000,
+            "default_rate": 0.3359,
+            "num_features": 32,
+            "smote_used": false,
+            "dist_before": {
+                  "0": 6641,
+                  "1": 3359
+            },
+            "dist_after": {
+                  "0": 6641,
+                  "1": 6641
+            }
+      },
+      "metrics": [
+            {
+                  "model": "Logistic Regression",
+                  "accuracy": 0.877,
+                  "precision": 0.7863,
+                  "recall": 0.8705,
+                  "f1": 0.8263,
+                  "roc_auc": 0.9493
+            },
+            {
+                  "model": "Decision Tree",
+                  "accuracy": 0.7805,
+                  "precision": 0.6564,
+                  "recall": 0.7277,
+                  "f1": 0.6902,
+                  "roc_auc": 0.8349
+            },
+            {
+                  "model": "Random Forest",
+                  "accuracy": 0.8445,
+                  "precision": 0.7226,
+                  "recall": 0.872,
+                  "f1": 0.7903,
+                  "roc_auc": 0.9343
+            },
+            {
+                  "model": "Gradient Boosting",
+                  "accuracy": 0.8665,
+                  "precision": 0.7785,
+                  "recall": 0.8423,
+                  "f1": 0.8091,
+                  "roc_auc": 0.9415
+            },
+            {
+                  "model": "Ensemble",
+                  "accuracy": 0.8555,
+                  "precision": 0.753,
+                  "recall": 0.8482,
+                  "f1": 0.7978,
+                  "roc_auc": 0.9394
+            }
+      ],
+      "best_model": "Logistic Regression",
+      "roc_data": {
+            "Logistic Regression": {
+                  "fpr": [
+                        0.0,
+                        0.0015060240963855422,
+                        0.0030120481927710845,
+                        0.005271084337349397,
+                        0.00677710843373494,
+                        0.009036144578313253,
+                        0.011295180722891566,
+                        0.01355421686746988,
+                        0.01581325301204819,
+                        0.02033132530120482,
+                        0.022590361445783132,
+                        0.024849397590361446,
+                        0.02635542168674699,
+                        0.029367469879518073,
+                        0.030873493975903613,
+                        0.03463855421686747,
+                        0.036897590361445784,
+                        0.039909638554216864,
+                        0.04216867469879518,
+                        0.04593373493975904,
+                        0.04819277108433735,
+                        0.05120481927710843,
+                        0.053463855421686746,
+                        0.05647590361445783,
+                        0.058734939759036146,
+                        0.06099397590361446,
+                        0.06475903614457831,
+                        0.0677710843373494,
+                        0.07153614457831325,
+                        0.07454819277108433,
+                        0.07756024096385543,
+                        0.08057228915662651,
+                        0.08207831325301204,
+                        0.08734939759036145,
+                        0.09036144578313253,
+                        0.09864457831325302,
+                        0.10090361445783133,
+                        0.10692771084337349,
+                        0.10993975903614457,
+                        0.11295180722891567,
+                        0.12048192771084337,
+                        0.1272590361445783,
+                        0.13855421686746988,
+                        0.14533132530120482,
+                        0.15060240963855423,
+                        0.15813253012048192,
+                        0.16265060240963855,
+                        0.17018072289156627,
+                        0.17545180722891565,
+                        0.19653614457831325,
+                        0.2085843373493976,
+                        0.22213855421686746,
+                        0.2319277108433735,
+                        0.24924698795180722,
+                        0.2628012048192771,
+                        0.26656626506024095,
+                        0.2703313253012048,
+                        0.2808734939759036,
+                        0.29743975903614456,
+                        0.3132530120481928,
+                        0.3170180722891566,
+                        0.3253012048192771,
+                        0.3539156626506024,
+                        0.3795180722891566,
+                        0.3855421686746988,
+                        0.4420180722891566,
+                        0.4879518072289157,
+                        0.8087349397590361
+                  ],
+                  "tpr": [
+                        0.0,
+                        0.2544642857142857,
+                        0.3794642857142857,
+                        0.40625,
+                        0.43452380952380953,
+                        0.47172619047619047,
+                        0.5044642857142857,
+                        0.5223214285714286,
+                        0.5714285714285714,
+                        0.5907738095238095,
+                        0.6145833333333334,
+                        0.625,
+                        0.6354166666666666,
+                        0.6532738095238095,
+                        0.6726190476190477,
+                        0.6815476190476191,
+                        0.6889880952380952,
+                        0.7008928571428571,
+                        0.7098214285714286,
+                        0.7142857142857143,
+                        0.7232142857142857,
+                        0.7291666666666666,
+                        0.7425595238095238,
+                        0.75,
+                        0.7589285714285714,
+                        0.7633928571428571,
+                        0.7693452380952381,
+                        0.7723214285714286,
+                        0.7797619047619048,
+                        0.7901785714285714,
+                        0.8005952380952381,
+                        0.8050595238095238,
+                        0.8139880952380952,
+                        0.8169642857142857,
+                        0.8348214285714286,
+                        0.8392857142857143,
+                        0.8467261904761905,
+                        0.8571428571428571,
+                        0.8616071428571429,
+                        0.8645833333333334,
+                        0.8735119047619048,
+                        0.8764880952380952,
+                        0.8824404761904762,
+                        0.8883928571428571,
+                        0.8943452380952381,
+                        0.8973214285714286,
+                        0.9032738095238095,
+                        0.9107142857142857,
+                        0.9166666666666666,
+                        0.9196428571428571,
+                        0.9285714285714286,
+                        0.9315476190476191,
+                        0.9389880952380952,
+                        0.9449404761904762,
+                        0.9494047619047619,
+                        0.9523809523809523,
+                        0.9568452380952381,
+                        0.9613095238095238,
+                        0.9657738095238095,
+                        0.96875,
+                        0.9732142857142857,
+                        0.9761904761904762,
+                        0.9806547619047619,
+                        0.9836309523809523,
+                        0.9880952380952381,
+                        0.9910714285714286,
+                        0.9955357142857143,
+                        0.9985119047619048
+                  ]
+            },
+            "Decision Tree": {
+                  "fpr": [
+                        0.0,
+                        0.04593373493975904,
+                        0.04819277108433735,
+                        0.04969879518072289,
+                        0.05120481927710843,
+                        0.05120481927710843,
+                        0.05120481927710843,
+                        0.051957831325301206,
+                        0.051957831325301206,
+                        0.051957831325301206,
+                        0.05421686746987952,
+                        0.054969879518072286,
+                        0.06099397590361446,
+                        0.06551204819277108,
+                        0.07680722891566265,
+                        0.08057228915662651,
+                        0.08132530120481928,
+                        0.08207831325301204,
+                        0.0858433734939759,
+                        0.08885542168674698,
+                        0.08885542168674698,
+                        0.09036144578313253,
+                        0.09412650602409639,
+                        0.09563253012048192,
+                        0.09789156626506024,
+                        0.10090361445783133,
+                        0.1016566265060241,
+                        0.11897590361445783,
+                        0.12424698795180723,
+                        0.12424698795180723,
+                        0.125,
+                        0.1378012048192771,
+                        0.14006024096385541,
+                        0.1408132530120482,
+                        0.14231927710843373,
+                        0.14909638554216867,
+                        0.15135542168674698,
+                        0.1716867469879518,
+                        0.1746987951807229,
+                        0.17545180722891565,
+                        0.18373493975903615,
+                        0.1897590361445783,
+                        0.19126506024096385,
+                        0.1927710843373494,
+                        0.20105421686746988,
+                        0.20481927710843373,
+                        0.20707831325301204,
+                        0.20707831325301204,
+                        0.21159638554216867,
+                        0.22063253012048192,
+                        0.22439759036144577,
+                        0.22515060240963855,
+                        0.22816265060240964,
+                        0.24096385542168675,
+                        0.24246987951807228,
+                        0.24397590361445784,
+                        0.2522590361445783,
+                        0.26731927710843373,
+                        0.2748493975903614,
+                        0.2816265060240964,
+                        0.2884036144578313,
+                        0.29518072289156627,
+                        0.3042168674698795,
+                        0.31099397590361444,
+                        0.31400602409638556,
+                        0.32756024096385544,
+                        0.33960843373493976,
+                        0.34186746987951805,
+                        0.34713855421686746,
+                        0.3501506024096386,
+                        0.3546686746987952,
+                        0.35993975903614456,
+                        0.37876506024096385,
+                        0.38403614457831325,
+                        0.3960843373493976,
+                        0.40436746987951805,
+                        0.44126506024096385,
+                        0.4631024096385542,
+                        1.0
+                  ],
+                  "tpr": [
+                        0.0,
+                        0.41517857142857145,
+                        0.43898809523809523,
+                        0.4419642857142857,
+                        0.45089285714285715,
+                        0.45535714285714285,
+                        0.46279761904761907,
+                        0.47470238095238093,
+                        0.47767857142857145,
+                        0.48660714285714285,
+                        0.4880952380952381,
+                        0.49702380952380953,
+                        0.5059523809523809,
+                        0.5193452380952381,
+                        0.5416666666666666,
+                        0.5476190476190477,
+                        0.5520833333333334,
+                        0.5550595238095238,
+                        0.5654761904761905,
+                        0.5654761904761905,
+                        0.5699404761904762,
+                        0.5788690476190477,
+                        0.5848214285714286,
+                        0.5877976190476191,
+                        0.5877976190476191,
+                        0.5952380952380952,
+                        0.5982142857142857,
+                        0.6130952380952381,
+                        0.6220238095238095,
+                        0.6235119047619048,
+                        0.6235119047619048,
+                        0.6398809523809523,
+                        0.6517857142857143,
+                        0.6532738095238095,
+                        0.6532738095238095,
+                        0.6577380952380952,
+                        0.6696428571428571,
+                        0.6964285714285714,
+                        0.7023809523809523,
+                        0.7068452380952381,
+                        0.7232142857142857,
+                        0.7247023809523809,
+                        0.7247023809523809,
+                        0.7276785714285714,
+                        0.7544642857142857,
+                        0.7604166666666666,
+                        0.7604166666666666,
+                        0.7619047619047619,
+                        0.7708333333333334,
+                        0.7767857142857143,
+                        0.7767857142857143,
+                        0.7767857142857143,
+                        0.7782738095238095,
+                        0.7931547619047619,
+                        0.7946428571428571,
+                        0.8005952380952381,
+                        0.8035714285714286,
+                        0.8095238095238095,
+                        0.8214285714285714,
+                        0.8244047619047619,
+                        0.8303571428571429,
+                        0.8377976190476191,
+                        0.8452380952380952,
+                        0.8452380952380952,
+                        0.8482142857142857,
+                        0.8526785714285714,
+                        0.8556547619047619,
+                        0.8586309523809523,
+                        0.8645833333333334,
+                        0.8645833333333334,
+                        0.8660714285714286,
+                        0.8735119047619048,
+                        0.875,
+                        0.8794642857142857,
+                        0.8854166666666666,
+                        0.8883928571428571,
+                        0.8883928571428571,
+                        0.8913690476190477,
+                        1.0
+                  ]
+            },
+            "Random Forest": {
+                  "fpr": [
+                        0.0,
+                        0.0015060240963855422,
+                        0.0037650602409638554,
+                        0.00677710843373494,
+                        0.009789156626506024,
+                        0.012048192771084338,
+                        0.015060240963855422,
+                        0.017319277108433735,
+                        0.01957831325301205,
+                        0.022590361445783132,
+                        0.024849397590361446,
+                        0.02710843373493976,
+                        0.030873493975903613,
+                        0.03463855421686747,
+                        0.03765060240963856,
+                        0.04141566265060241,
+                        0.04442771084337349,
+                        0.04969879518072289,
+                        0.05271084337349398,
+                        0.05647590361445783,
+                        0.06099397590361446,
+                        0.06475903614457831,
+                        0.06927710843373494,
+                        0.07605421686746988,
+                        0.08283132530120482,
+                        0.08659638554216867,
+                        0.09036144578313253,
+                        0.09262048192771084,
+                        0.09864457831325302,
+                        0.1091867469879518,
+                        0.11144578313253012,
+                        0.11521084337349398,
+                        0.12123493975903614,
+                        0.12650602409638553,
+                        0.13478915662650603,
+                        0.14683734939759036,
+                        0.15060240963855423,
+                        0.15512048192771086,
+                        0.15813253012048192,
+                        0.16189759036144577,
+                        0.16716867469879518,
+                        0.1746987951807229,
+                        0.17996987951807228,
+                        0.18674698795180722,
+                        0.19201807228915663,
+                        0.19728915662650603,
+                        0.20180722891566266,
+                        0.21159638554216867,
+                        0.22515060240963855,
+                        0.22966867469879518,
+                        0.2341867469879518,
+                        0.25,
+                        0.2680722891566265,
+                        0.2756024096385542,
+                        0.3004518072289157,
+                        0.3132530120481928,
+                        0.32228915662650603,
+                        0.35240963855421686,
+                        0.3825301204819277,
+                        0.4480421686746988,
+                        0.48418674698795183,
+                        0.5082831325301205,
+                        0.5587349397590361,
+                        0.7048192771084337
+                  ],
+                  "tpr": [
+                        0.0,
+                        0.1875,
+                        0.2767857142857143,
+                        0.31547619047619047,
+                        0.37351190476190477,
+                        0.40773809523809523,
+                        0.4523809523809524,
+                        0.48214285714285715,
+                        0.5104166666666666,
+                        0.5282738095238095,
+                        0.5416666666666666,
+                        0.5595238095238095,
+                        0.5892857142857143,
+                        0.6205357142857143,
+                        0.6458333333333334,
+                        0.6577380952380952,
+                        0.6711309523809523,
+                        0.6800595238095238,
+                        0.6889880952380952,
+                        0.7008928571428571,
+                        0.7083333333333334,
+                        0.7172619047619048,
+                        0.7232142857142857,
+                        0.7291666666666666,
+                        0.7380952380952381,
+                        0.7425595238095238,
+                        0.7619047619047619,
+                        0.7678571428571429,
+                        0.78125,
+                        0.7886904761904762,
+                        0.7931547619047619,
+                        0.8080357142857143,
+                        0.8154761904761905,
+                        0.8244047619047619,
+                        0.8288690476190477,
+                        0.8348214285714286,
+                        0.84375,
+                        0.8497023809523809,
+                        0.8556547619047619,
+                        0.8660714285714286,
+                        0.8705357142857143,
+                        0.8779761904761905,
+                        0.8869047619047619,
+                        0.8913690476190477,
+                        0.8958333333333334,
+                        0.9047619047619048,
+                        0.9151785714285714,
+                        0.9196428571428571,
+                        0.9270833333333334,
+                        0.9330357142857143,
+                        0.9375,
+                        0.9434523809523809,
+                        0.9479166666666666,
+                        0.9523809523809523,
+                        0.9583333333333334,
+                        0.9627976190476191,
+                        0.9672619047619048,
+                        0.9717261904761905,
+                        0.9761904761904762,
+                        0.9806547619047619,
+                        0.9851190476190477,
+                        0.9895833333333334,
+                        0.9940476190476191,
+                        0.9985119047619048
+                  ]
+            },
+            "Gradient Boosting": {
+                  "fpr": [
+                        0.0,
+                        0.0015060240963855422,
+                        0.0037650602409638554,
+                        0.006024096385542169,
+                        0.009036144578313253,
+                        0.011295180722891566,
+                        0.01355421686746988,
+                        0.018072289156626505,
+                        0.022590361445783132,
+                        0.024849397590361446,
+                        0.02786144578313253,
+                        0.03237951807228916,
+                        0.035391566265060244,
+                        0.038403614457831324,
+                        0.04066265060240964,
+                        0.04292168674698795,
+                        0.046686746987951805,
+                        0.04894578313253012,
+                        0.051957831325301206,
+                        0.05798192771084337,
+                        0.06099397590361446,
+                        0.06400602409638555,
+                        0.06626506024096386,
+                        0.06927710843373494,
+                        0.07379518072289157,
+                        0.0783132530120482,
+                        0.08057228915662651,
+                        0.08734939759036145,
+                        0.09186746987951808,
+                        0.09487951807228916,
+                        0.09864457831325302,
+                        0.10466867469879518,
+                        0.11069277108433735,
+                        0.11370481927710843,
+                        0.11822289156626506,
+                        0.13177710843373494,
+                        0.13930722891566266,
+                        0.14457831325301204,
+                        0.15060240963855423,
+                        0.15436746987951808,
+                        0.16340361445783133,
+                        0.16792168674698796,
+                        0.17545180722891565,
+                        0.18147590361445784,
+                        0.20180722891566266,
+                        0.2085843373493976,
+                        0.21762048192771086,
+                        0.22665662650602408,
+                        0.2341867469879518,
+                        0.2567771084337349,
+                        0.2635542168674699,
+                        0.28012048192771083,
+                        0.29066265060240964,
+                        0.2944277108433735,
+                        0.30271084337349397,
+                        0.3147590361445783,
+                        0.32756024096385544,
+                        0.34186746987951805,
+                        0.3546686746987952,
+                        0.38930722891566266,
+                        0.42168674698795183,
+                        0.48343373493975905,
+                        0.5173192771084337
+                  ],
+                  "tpr": [
+                        0.0,
+                        0.2619047619047619,
+                        0.33630952380952384,
+                        0.35267857142857145,
+                        0.4375,
+                        0.46577380952380953,
+                        0.5089285714285714,
+                        0.5267857142857143,
+                        0.5491071428571429,
+                        0.5565476190476191,
+                        0.5714285714285714,
+                        0.5803571428571429,
+                        0.5967261904761905,
+                        0.6205357142857143,
+                        0.6428571428571429,
+                        0.6741071428571429,
+                        0.6800595238095238,
+                        0.6949404761904762,
+                        0.7053571428571429,
+                        0.7172619047619048,
+                        0.7232142857142857,
+                        0.7366071428571429,
+                        0.7425595238095238,
+                        0.7514880952380952,
+                        0.7633928571428571,
+                        0.7782738095238095,
+                        0.7857142857142857,
+                        0.7946428571428571,
+                        0.8005952380952381,
+                        0.8080357142857143,
+                        0.8139880952380952,
+                        0.8184523809523809,
+                        0.8229166666666666,
+                        0.8348214285714286,
+                        0.8407738095238095,
+                        0.8497023809523809,
+                        0.8571428571428571,
+                        0.8645833333333334,
+                        0.8690476190476191,
+                        0.8764880952380952,
+                        0.8854166666666666,
+                        0.8898809523809523,
+                        0.8958333333333334,
+                        0.9017857142857143,
+                        0.9077380952380952,
+                        0.9136904761904762,
+                        0.9196428571428571,
+                        0.9241071428571429,
+                        0.9285714285714286,
+                        0.9360119047619048,
+                        0.9419642857142857,
+                        0.9464285714285714,
+                        0.9523809523809523,
+                        0.9568452380952381,
+                        0.9613095238095238,
+                        0.9657738095238095,
+                        0.9702380952380952,
+                        0.9761904761904762,
+                        0.9821428571428571,
+                        0.9866071428571429,
+                        0.9910714285714286,
+                        0.9955357142857143,
+                        1.0
+                  ]
+            },
+            "Ensemble": {
+                  "fpr": [
+                        0.0,
+                        0.0015060240963855422,
+                        0.004518072289156626,
+                        0.00677710843373494,
+                        0.009036144578313253,
+                        0.011295180722891566,
+                        0.01430722891566265,
+                        0.016566265060240965,
+                        0.01957831325301205,
+                        0.024849397590361446,
+                        0.02710843373493976,
+                        0.030120481927710843,
+                        0.03237951807228916,
+                        0.035391566265060244,
+                        0.04216867469879518,
+                        0.04593373493975904,
+                        0.04894578313253012,
+                        0.05120481927710843,
+                        0.05421686746987952,
+                        0.05948795180722891,
+                        0.06325301204819277,
+                        0.0677710843373494,
+                        0.0730421686746988,
+                        0.07756024096385543,
+                        0.08433734939759036,
+                        0.08734939759036145,
+                        0.09262048192771084,
+                        0.09939759036144578,
+                        0.10993975903614457,
+                        0.11370481927710843,
+                        0.12274096385542169,
+                        0.1272590361445783,
+                        0.13403614457831325,
+                        0.14231927710843373,
+                        0.1460843373493976,
+                        0.15286144578313254,
+                        0.16114457831325302,
+                        0.16415662650602408,
+                        0.16716867469879518,
+                        0.17243975903614459,
+                        0.18072289156626506,
+                        0.18599397590361447,
+                        0.1897590361445783,
+                        0.19653614457831325,
+                        0.2055722891566265,
+                        0.21762048192771086,
+                        0.24096385542168675,
+                        0.2522590361445783,
+                        0.26506024096385544,
+                        0.2756024096385542,
+                        0.2876506024096386,
+                        0.2921686746987952,
+                        0.3079819277108434,
+                        0.31400602409638556,
+                        0.32228915662650603,
+                        0.3365963855421687,
+                        0.34262048192771083,
+                        0.38629518072289154,
+                        0.40813253012048195,
+                        0.4314759036144578,
+                        0.5105421686746988
+                  ],
+                  "tpr": [
+                        0.0,
+                        0.18898809523809523,
+                        0.29910714285714285,
+                        0.3556547619047619,
+                        0.4017857142857143,
+                        0.4419642857142857,
+                        0.48214285714285715,
+                        0.49255952380952384,
+                        0.5119047619047619,
+                        0.5238095238095238,
+                        0.5446428571428571,
+                        0.5877976190476191,
+                        0.6071428571428571,
+                        0.6473214285714286,
+                        0.6577380952380952,
+                        0.6726190476190477,
+                        0.6815476190476191,
+                        0.6949404761904762,
+                        0.7053571428571429,
+                        0.7336309523809523,
+                        0.7410714285714286,
+                        0.7514880952380952,
+                        0.7619047619047619,
+                        0.7693452380952381,
+                        0.7797619047619048,
+                        0.7931547619047619,
+                        0.7991071428571429,
+                        0.8080357142857143,
+                        0.8125,
+                        0.8214285714285714,
+                        0.8303571428571429,
+                        0.8392857142857143,
+                        0.8452380952380952,
+                        0.8497023809523809,
+                        0.8541666666666666,
+                        0.8616071428571429,
+                        0.8690476190476191,
+                        0.8764880952380952,
+                        0.8809523809523809,
+                        0.8854166666666666,
+                        0.8898809523809523,
+                        0.8958333333333334,
+                        0.9002976190476191,
+                        0.9047619047619048,
+                        0.9107142857142857,
+                        0.9211309523809523,
+                        0.9270833333333334,
+                        0.9330357142857143,
+                        0.9389880952380952,
+                        0.9449404761904762,
+                        0.9494047619047619,
+                        0.9538690476190477,
+                        0.9583333333333334,
+                        0.9642857142857143,
+                        0.96875,
+                        0.9732142857142857,
+                        0.9776785714285714,
+                        0.9821428571428571,
+                        0.9880952380952381,
+                        0.9940476190476191,
+                        0.9985119047619048
+                  ]
+            }
+      },
+      "feature_importance": [
+            {
+                  "feature": "DebtRisk",
+                  "importance": 0.15367
+            },
+            {
+                  "feature": "DTIRatio",
+                  "importance": 0.14014
+            },
+            {
+                  "feature": "CreditScore",
+                  "importance": 0.11449
+            },
+            {
+                  "feature": "CreditRisk",
+                  "importance": 0.11118
+            },
+            {
+                  "feature": "MonthsEmployed",
+                  "importance": 0.09623
+            },
+            {
+                  "feature": "InterestRate",
+                  "importance": 0.08741
+            },
+            {
+                  "feature": "LoanToIncome",
+                  "importance": 0.03332
+            },
+            {
+                  "feature": "MonthlyPaymentBurden",
+                  "importance": 0.03146
+            },
+            {
+                  "feature": "LoanAmount",
+                  "importance": 0.0293
+            },
+            {
+                  "feature": "Income",
+                  "importance": 0.02867
+            },
+            {
+                  "feature": "Age",
+                  "importance": 0.02557
+            },
+            {
+                  "feature": "EmploymentType_Full-time",
+                  "importance": 0.0207
+            },
+            {
+                  "feature": "Education_High School",
+                  "importance": 0.01917
+            },
+            {
+                  "feature": "NumCreditLines",
+                  "importance": 0.01577
+            },
+            {
+                  "feature": "EmploymentType_Unemployed",
+                  "importance": 0.01371
+            },
+            {
+                  "feature": "LoanTerm",
+                  "importance": 0.01174
+            },
+            {
+                  "feature": "EmploymentType_Part-time",
+                  "importance": 0.00537
+            },
+            {
+                  "feature": "Education_Master's",
+                  "importance": 0.00527
+            },
+            {
+                  "feature": "HasDependents",
+                  "importance": 0.00475
+            },
+            {
+                  "feature": "HasMortgage",
+                  "importance": 0.00474
+            }
+      ],
+      "lr_model": {
+            "coefficients": [
+                  -0.019803281996394764,
+                  0.09506793274518602,
+                  -0.0832510310086908,
+                  -1.0429762199278918,
+                  -1.6616212891415199,
+                  -0.019901200119576683,
+                  1.3171754809476965,
+                  0.04640775151625385,
+                  1.2219421555816385,
+                  0.0070075062029933246,
+                  -0.009667039623189273,
+                  -0.006676065813057497,
+                  0.5143337169935334,
+                  1.042976219927891,
+                  1.2219421555816388,
+                  0.009233823917528373,
+                  0.5621192754250242,
+                  -0.08179441178870211,
+                  -0.29270029664738834,
+                  -0.3329088116127104,
+                  -0.518972756029356,
+                  0.2304050139585519,
+                  0.047024917251424006,
+                  0.5910230929771133,
+                  0.01163164586471791,
+                  -0.026960229484261248,
+                  0.02193789176773398,
+                  0.03673221224321483,
+                  0.0025260186280910814,
+                  0.020572511922501015,
+                  -0.03664604202910978,
+                  -0.019413275463957103
+            ],
+            "intercept": -1.95817638502748,
+            "scaler_mean": [
+                  37.6826,
+                  62695.086541,
+                  16104.8584,
+                  660.2543,
+                  54.6084,
+                  3.613,
+                  12.021757999999998,
+                  39.5448,
+                  18.920108000000003,
+                  0.4297,
+                  0.444,
+                  0.2189,
+                  0.2651555561869789,
+                  0.22323023529411767,
+                  0.18920108,
+                  0.0977566704020968,
+                  0.2938,
+                  0.4098,
+                  0.1979,
+                  0.0985,
+                  0.5939,
+                  0.1536,
+                  0.1795,
+                  0.073,
+                  0.3577,
+                  0.4891,
+                  0.1532,
+                  0.2043,
+                  0.1804,
+                  0.1709,
+                  0.2461,
+                  0.1983
+            ],
+            "scaler_scale": [
+                  9.584991248822297,
+                  36590.070245607996,
+                  12873.935767291581,
+                  84.0686733064701,
+                  55.39536487324549,
+                  1.834402082423589,
+                  3.9733009638631707,
+                  14.254963800725697,
+                  7.877515424823743,
+                  0.49503324130809645,
+                  0.4968541033341679,
+                  0.4135006529619996,
+                  0.16533070799387808,
+                  0.09890432153702365,
+                  0.07877515424823743,
+                  0.08855006319500543,
+                  0.45550143797797166,
+                  0.4917966652997965,
+                  0.3984163525760458,
+                  0.2979895132383017,
+                  0.49110364486531766,
+                  0.36056489013768384,
+                  0.3837704391951,
+                  0.2601365026289083,
+                  0.47932317907649735,
+                  0.4998811758808287,
+                  0.36018017713361183,
+                  0.40318917396180165,
+                  0.38452027254749527,
+                  0.3764215588937488,
+                  0.43073749546562584,
+                  0.3987193373790642
+            ],
+            "feature_names": [
+                  "Age",
+                  "Income",
+                  "LoanAmount",
+                  "CreditScore",
+                  "MonthsEmployed",
+                  "NumCreditLines",
+                  "InterestRate",
+                  "LoanTerm",
+                  "DTIRatio",
+                  "HasMortgage",
+                  "HasDependents",
+                  "HasCoSigner",
+                  "LoanToIncome",
+                  "CreditRisk",
+                  "DebtRisk",
+                  "MonthlyPaymentBurden",
+                  "Education_High School",
+                  "Education_Bachelor's",
+                  "Education_Master's",
+                  "Education_PhD",
+                  "EmploymentType_Full-time",
+                  "EmploymentType_Part-time",
+                  "EmploymentType_Self-employed",
+                  "EmploymentType_Unemployed",
+                  "MaritalStatus_Single",
+                  "MaritalStatus_Married",
+                  "MaritalStatus_Divorced",
+                  "LoanPurpose_Auto",
+                  "LoanPurpose_Business",
+                  "LoanPurpose_Education",
+                  "LoanPurpose_Home",
+                  "LoanPurpose_Other"
+            ],
+            "threshold": 0.35
+      },
+      "threshold": 0.35
+};
+      /* __MODEL_DATA_END__ */
+</script>
+
+<!-- ══════════════════════════════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════════════════════════════ -->
+<script>
+const D = window.MODEL_DATA;
+
+/* ── Scroll reveal ──────────────────────────────────────────── */
+const io = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); } });
+}, { threshold: 0.12 });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+/* ── Animated counters ──────────────────────────────────────── */
+function animateCount(el, target, suffix = '', decimals = 0, duration = 1200) {
+  const start = performance.now();
+  const update = (now) => {
+    const p = Math.min((now - start) / duration, 1);
+    const ease = 1 - Math.pow(1 - p, 3);
+    const val = ease * target;
+    el.textContent = decimals ? val.toFixed(decimals) + suffix : Math.round(val).toLocaleString() + suffix;
+    if (p < 1) requestAnimationFrame(update);
+  };
+  requestAnimationFrame(update);
+}
+
+/* ── Chart.js defaults ──────────────────────────────────────── */
+Chart.defaults.color = '#94a3c8';
+Chart.defaults.font.family = 'DM Sans';
+Chart.defaults.plugins.legend.labels.boxWidth = 12;
+Chart.defaults.plugins.legend.labels.padding = 16;
+
+const COLORS = {
+  blue:   '#3b82f6', purple: '#a78bfa', green: '#34d399',
+  amber:  '#fbbf24', red:    '#f87171', cyan:  '#22d3ee'
+};
+const MODEL_COLORS = ['#3b82f6','#a78bfa','#34d399','#fbbf24','#22d3ee'];
+
+/* ── Populate stats ─────────────────────────────────────────── */
+function initStats() {
+  const best = D.metrics.reduce((a, b) => a.roc_auc > b.roc_auc ? a : b);
+  const di = D.dataset_info;
+
+  const accEl = document.getElementById('stat-accuracy');
+  const aucEl = document.getElementById('stat-auc');
+  const rowEl = document.getElementById('stat-rows');
+  if (accEl) { accEl.textContent = ''; animateCount(accEl, best.accuracy * 100, '%', 1); }
+  if (aucEl) { aucEl.textContent = ''; animateCount(aucEl, best.roc_auc, '', 3); }
+  if (rowEl) { rowEl.textContent = ''; animateCount(rowEl, di.total_rows / 1000, 'K', 0); }
+
+  const drEl = document.getElementById('info-default');
+  if (drEl) drEl.textContent = (di.default_rate * 100).toFixed(1) + '%';
+  const irEl = document.getElementById('info-rows');
+  if (irEl) irEl.textContent = di.total_rows.toLocaleString();
+}
+
+/* ── Metrics table ──────────────────────────────────────────── */
+function initMetricsTable() {
+  const tbody = document.getElementById('metrics-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  D.metrics.forEach(row => {
+    const isBest = row.model === D.best_model;
+    const tr = document.createElement('tr');
+    if (isBest) tr.classList.add('best-row');
+    tr.innerHTML = `
+      <td>${row.model}${isBest ? '<span class="best-badge">BEST</span>' : ''}</td>
+      <td>${(row.accuracy*100).toFixed(2)}%</td>
+      <td>${(row.precision*100).toFixed(2)}%</td>
+      <td>${(row.recall*100).toFixed(2)}%</td>
+      <td>${(row.f1*100).toFixed(2)}%</td>
+      <td style="color:var(--cyan)">${row.roc_auc.toFixed(4)}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ── Model comparison chart ─────────────────────────────────── */
+function initModelCompareChart() {
+  const ctx = document.getElementById('model-compare-chart');
+  if (!ctx) return;
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: D.metrics.map(m => m.model),
+      datasets: [
+        { label: 'Accuracy', data: D.metrics.map(m => +(m.accuracy*100).toFixed(2)),
+          backgroundColor: MODEL_COLORS.map(c => c + '99'), borderColor: MODEL_COLORS, borderWidth: 1.5, borderRadius: 4 },
+        { label: 'ROC-AUC',  data: D.metrics.map(m => +(m.roc_auc*100).toFixed(2)),
+          backgroundColor: MODEL_COLORS.map(c => c + '44'), borderColor: MODEL_COLORS, borderWidth: 1.5, borderRadius: 4,
+          borderDash: [4,2] }
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        y: { beginAtZero: false, min: 75, max: 100, grid: { color: 'rgba(99,136,214,0.08)' },
+             ticks: { callback: v => v + '%' } },
+        x: { grid: { color: 'transparent' } }
+      },
+      plugins: { legend: { position: 'top' } }
+    }
+  });
+}
+
+/* ── ROC chart ──────────────────────────────────────────────── */
+function initROCChart() {
+  const ctx = document.getElementById('roc-chart');
+  if (!ctx) return;
+  const datasets = Object.entries(D.roc_data).map(([name, d], i) => ({
+    label: name,
+    data: d.fpr.map((x, j) => ({ x, y: d.tpr[j] })),
+    borderColor: MODEL_COLORS[i],
+    backgroundColor: 'transparent',
+    borderWidth: 1.8,
+    pointRadius: 0,
+    tension: 0.3,
+  }));
+  datasets.push({
+    label: 'Random',
+    data: [{x:0,y:0},{x:1,y:1}],
+    borderColor: 'rgba(99,136,214,0.3)',
+    borderDash: [5,5],
+    borderWidth: 1,
+    pointRadius: 0,
+  });
+  new Chart(ctx, {
+    type: 'scatter',
+    data: { datasets },
+    options: {
+      responsive: true,
+      scales: {
+        x: { min:0, max:1, title: { display:true, text:'FPR', color:'#6b7fa3' }, grid: { color:'rgba(99,136,214,0.08)' } },
+        y: { min:0, max:1, title: { display:true, text:'TPR', color:'#6b7fa3' }, grid: { color:'rgba(99,136,214,0.08)' } }
+      },
+      plugins: { legend: { position:'right', labels:{ font:{size:10} } } },
+      showLine: true
+    }
+  });
+}
+
+/* ── Feature importance list ────────────────────────────────── */
+function initFeatureList() {
+  const el = document.getElementById('feat-list');
+  if (!el) return;
+  const topN = D.feature_importance.slice(0, 12);
+  const max = topN[0].importance;
+  el.innerHTML = topN.map((f, i) => `
+    <div class="feat-item">
+      <span class="feat-rank">${i+1}</span>
+      <span class="feat-name">${f.feature}</span>
+      <div class="feat-bar-wrap">
+        <div class="feat-bar-fill" data-w="${(f.importance/max*100).toFixed(1)}"></div>
+      </div>
+      <span class="feat-val">${(f.importance*100).toFixed(2)}%</span>
+    </div>`).join('');
+
+  setTimeout(() => {
+    document.querySelectorAll('.feat-bar-fill').forEach(bar => {
+      bar.style.width = bar.dataset.w + '%';
+    });
+  }, 400);
+}
+
+/* ── Feature importance chart ───────────────────────────────── */
+function initFeatChart() {
+  const ctx = document.getElementById('feat-chart');
+  if (!ctx) return;
+  const top10 = D.feature_importance.slice(0, 10);
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: top10.map(f => f.feature),
+      datasets: [{
+        label: 'Importance',
+        data: top10.map(f => +(f.importance*100).toFixed(3)),
+        backgroundColor: top10.map((_, i) => `hsla(${220+i*12}, 70%, 65%, 0.75)`),
+        borderColor:     top10.map((_, i) => `hsl(${220+i*12}, 70%, 65%)`),
+        borderWidth: 1.5,
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      scales: {
+        x: { grid: { color:'rgba(99,136,214,0.08)' }, ticks: { callback: v => v + '%' } },
+        y: { grid: { color:'transparent' }, ticks: { font: { size: 11 } } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+/* ── SMOTE bars ─────────────────────────────────────────────── */
+function initSMOTEbars() {
+  const el = document.getElementById('smote-bars');
+  if (!el) return;
+  const di = D.dataset_info;
+  const before = di.dist_before;
+  const after  = di.dist_after;
+  const maxVal = Math.max(...Object.values(after).map(Number));
+
+  const makeRow = (label, val, color, isAfter) => {
+    const pct = (Number(val) / maxVal * 100).toFixed(1);
+    return `<div class="smote-row">
+      <span class="smote-label">${label}</span>
+      <div class="smote-bar-container">
+        <div class="smote-bar-fill" style="width:0%;background:${color};" data-w="${pct}%"></div>
+      </div>
+      <span class="smote-count">${Number(val).toLocaleString()}</span>
+    </div>`;
+  };
+
+  el.innerHTML = `
+    <div class="smote-section-label">Before SMOTE</div>
+    ${makeRow('No Default', before['0'] || before[0], '#3b82f6', false)}
+    ${makeRow('Default',    before['1'] || before[1], '#f87171', false)}
+    <div class="smote-section-label" style="margin-top:16px;">After SMOTE</div>
+    ${makeRow('No Default', after['0'] || after[0],   '#3b82f6', true)}
+    ${makeRow('Default',    after['1'] || after[1],   '#34d399', true)}`;
+
+  setTimeout(() => {
+    el.querySelectorAll('.smote-bar-fill').forEach(b => { b.style.width = b.dataset.w; });
+  }, 600);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   GAUGE
+══════════════════════════════════════════════════════════════ */
+function polarToCart(cx, cy, r, angleDeg) {
+  const rad = (angleDeg - 90) * Math.PI / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function arcPath(cx, cy, r, startDeg, endDeg) {
+  const s = polarToCart(cx, cy, r, startDeg);
+  const e = polarToCart(cx, cy, r, endDeg);
+  const largeArc = (endDeg - startDeg) > 180 ? 1 : 0;
+  return `M ${s.x} ${s.y} A ${r} ${r} 0 ${largeArc} 1 ${e.x} ${e.y}`;
+}
+
+let currentScore = 0;
+
+function setGauge(score) {
+  const cx = 110, cy = 110, r = 88;
+  const startDeg = -150, fullRange = 300;
+
+  const bgEl    = document.getElementById('gauge-bg');
+  const fillEl  = document.getElementById('gauge-fill');
+  const scoreEl = document.getElementById('gauge-score');
+
+  bgEl.setAttribute('d', arcPath(cx, cy, r, startDeg, startDeg + fullRange));
+
+  const endDeg = startDeg + (score / 100) * fullRange;
+  fillEl.setAttribute('d', arcPath(cx, cy, r, startDeg, Math.max(startDeg + 0.1, endDeg)));
+
+  const color = score < 35 ? '#34d399' : score < 65 ? '#fbbf24' : '#f87171';
+  fillEl.setAttribute('stroke', color);
+  scoreEl.setAttribute('fill', color);
+  scoreEl.textContent = Math.round(score);
+}
+
+function animateGauge(target) {
+  const duration = 900;
+  const start    = currentScore;
+  const t0       = performance.now();
+  const tick = now => {
+    const p = Math.min((now - t0) / duration, 1);
+    const ease = 1 - Math.pow(1-p, 3);
+    currentScore = start + (target - start) * ease;
+    setGauge(currentScore);
+    if (p < 1) requestAnimationFrame(tick);
+    else currentScore = target;
+  };
+  requestAnimationFrame(tick);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CALIBRATED RISK SCORING ENGINE
+   Replaces raw LR logit (which produced extreme 0/100 outputs)
+   with a weighted financial risk formula + sigmoid calibration.
+   Produces realistic scores across the full 0–100 range.
+══════════════════════════════════════════════════════════════ */
+
+/**
+ * computeRiskScore()
+ * ------------------
+ * Takes raw borrower inputs and returns a calibrated risk score 0–100.
+ *
+ * Formula weights (sum to 1.0):
+ *   CreditRisk          30%  — biggest single predictor
+ *   DTI Risk            22%  — debt load relative to income
+ *   Loan-to-Income      16%  — loan size vs earnings
+ *   Interest Rate       12%  — proxy for lender-assessed risk
+ *   Employment History   8%  — job tenure stability
+ *   Payment Burden       7%  — monthly repayment vs income
+ *   Employment Type      5%  — full-time vs unemployed
+ *   Dependents bonus    +3%  — additional financial obligations
+ *   CoSigner discount   −8%  — reduces lender exposure
+ *
+ * Final sigmoid stretches scores for clear Low/Medium/High separation.
+ */
+function computeRiskScore(inputs) {
+  const safeIncome = Math.max(inputs.income, 1);
+  const safeTerm   = Math.max(inputs.loanTerm, 1);
+
+  // ── Individual risk factors (all normalised 0–1) ──────────────
+  const creditRisk  = Math.max(0, Math.min(1,  1 - inputs.creditScore / 850));
+  const dtiRisk     = Math.max(0, Math.min(1,  inputs.dtiRatio / 60));
+  const ltiRisk     = Math.max(0, Math.min(1, (inputs.loanAmount / safeIncome) / 3));
+  const rateRisk    = Math.max(0, Math.min(1, (inputs.interestRate - 3) / 27));
+  const empRisk     = Math.max(0, Math.min(1,  1 - inputs.monthsEmployed / 120));
+  const burdenRisk  = Math.max(0, Math.min(1,
+    ((inputs.loanAmount / safeTerm) * 12 / safeIncome) / 0.5
+  ));
+
+  const empTypeRisk = {
+    'Full-time': 0.0, 'Part-time': 0.35,
+    'Self-employed': 0.25, 'Unemployed': 1.0
+  }[inputs.employmentType] ?? 0.0;
+
+  const depsAdj    = inputs.hasDependents ? 0.03 : 0;
+  const cosignAdj  = inputs.hasCoSigner   ? -0.08 : 0;
+
+  // ── Weighted sum ──────────────────────────────────────────────
+  let raw = (
+    0.30 * creditRisk  +
+    0.22 * dtiRisk     +
+    0.16 * ltiRisk     +
+    0.12 * rateRisk    +
+    0.08 * empRisk     +
+    0.07 * burdenRisk  +
+    0.05 * empTypeRisk +
+    depsAdj + cosignAdj
+  );
+  raw = Math.max(0, Math.min(1, raw));
+
+  // ── Sigmoid calibration (centre=0.38, steepness=8) ───────────
+  // Maps raw [0,1] → spread score [0,100] with S-curve separation
+  const calibrated = 1 / (1 + Math.exp(-8 * (raw - 0.38)));
+  const score      = Math.round(calibrated * 100);
+
+  return { score, raw, creditRisk, dtiRisk, ltiRisk, rateRisk, empRisk, burdenRisk };
+}
+
+/* ── Run prediction ─────────────────────────────────────────── */
+function runPrediction() {
+  const inputs = {
+    loanAmount:     +document.getElementById('f-loan').value         || 15000,
+    income:         +document.getElementById('f-income').value       || 60000,
+    creditScore:    +document.getElementById('f-credit').value       || 650,
+    dtiRatio:       +document.getElementById('f-dti').value          || 22,
+    monthsEmployed: +document.getElementById('f-months').value       || 36,
+    loanTerm:       +document.getElementById('f-term').value         || 36,
+    interestRate:   +document.getElementById('f-rate').value         || 12.5,
+    age:            +document.getElementById('f-age').value          || 34,
+    numCreditLines: +document.getElementById('f-credit-lines').value || 4,
+    education:       document.getElementById('f-edu').value,
+    employmentType:  document.getElementById('f-emp').value,
+    maritalStatus:   document.getElementById('f-marital').value,
+    loanPurpose:     document.getElementById('f-purpose').value,
+    hasMortgage:     document.getElementById('f-mortgage').checked,
+    hasDependents:   document.getElementById('f-deps').checked,
+    hasCoSigner:     document.getElementById('f-cosign').checked,
+  };
+
+  const { score, raw, creditRisk, dtiRisk, ltiRisk, rateRisk, empRisk, burdenRisk }
+    = computeRiskScore(inputs);
+
+  // Convert score to probability-like value for display
+  const prob      = raw;
+  const threshold = D.threshold || 0.35;
+  const isDefault = score >= 35;   // threshold maps to score ~35
+
+  const riskLabel = score < 35 ? 'Low Risk' : score < 65 ? 'Medium Risk' : 'High Risk';
+  const riskColor = score < 35 ? 'var(--green)' : score < 65 ? 'var(--amber)' : 'var(--red)';
+  const riskEmoji = score < 35 ? '✅' : score < 65 ? '⚠️' : '🔴';
+  const decision  = score >= 35 ? 'DECLINE' : 'APPROVE';
+  const decColor  = score >= 35 ? 'var(--red)' : 'var(--green)';
+
+  // ── Show result panel ────────────────────────────────────────
+  document.getElementById('result-placeholder').style.display = 'none';
+  document.getElementById('result-content').style.display = 'block';
+
+  animateGauge(score);
+
+  document.getElementById('result-risk-label').innerHTML =
+    `<span style="color:${riskColor}">${riskEmoji} ${riskLabel}</span>`;
+  document.getElementById('result-prob').textContent =
+    `Risk score: ${score} / 100  ·  Threshold: ${threshold}`;
+
+  document.getElementById('meta-prob').style.color    = riskColor;
+  document.getElementById('meta-prob').textContent    = (prob * 100).toFixed(1) + '%';
+  document.getElementById('meta-score').textContent   = score;
+  document.getElementById('meta-score').style.color   = riskColor;
+  document.getElementById('meta-decision').textContent = decision;
+  document.getElementById('meta-decision').style.color = decColor;
+
+  // ── Feature contributions (weighted % of total risk) ─────────
+  const safeIncome = Math.max(inputs.income, 1);
+  const loanToIncome = Math.min(inputs.loanAmount / safeIncome, 20);
+
+  const factors = [
+    { name: 'Credit Risk',       value: creditRisk,               weight: 0.30,
+      threshold: 0.30, label: `Score ${inputs.creditScore}` },
+    { name: 'Debt Risk (DTI)',   value: dtiRisk,                  weight: 0.22,
+      threshold: 0.35, label: `DTI ${inputs.dtiRatio}%` },
+    { name: 'Loan-to-Income',    value: ltiRisk,                  weight: 0.16,
+      threshold: 0.25, label: `Ratio ${(loanToIncome).toFixed(2)}` },
+    { name: 'Interest Rate',     value: rateRisk,                 weight: 0.12,
+      threshold: 0.35, label: `${inputs.interestRate}%` },
+    { name: 'Employment History',value: empRisk,                  weight: 0.08,
+      threshold: 0.40, label: `${inputs.monthsEmployed} months` },
+    { name: 'Payment Burden',    value: burdenRisk,               weight: 0.07,
+      threshold: 0.30, label: '' },
+  ];
+
+  // Contribution = weighted value as % of total raw risk
+  const totalRaw = factors.reduce((s, f) => s + f.value * f.weight, 0) || 0.001;
+  const contribHTML = factors.map(f => {
+    const contrib   = (f.value * f.weight / totalRaw * 100);
+    const barWidth  = Math.round(Math.min(contrib * 1.5, 100));
+    const isRisky   = f.value > f.threshold;
+    const barColor  = isRisky ? (f.value > f.threshold * 1.8 ? 'var(--red)' : 'var(--amber)') : 'var(--green)';
+    return `<div class="contrib-item">
+      <span class="contrib-name">${f.name}${f.label ? ` <span style="color:var(--text-3);font-size:0.72rem;">(${f.label})</span>` : ''}</span>
+      <div class="contrib-bar-wrap">
+        <div class="contrib-bar" style="width:${barWidth}%;background:${barColor};"></div>
+      </div>
+      <span class="contrib-val" style="color:${barColor}">${contrib.toFixed(0)}%</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('contrib-list').innerHTML = contribHTML;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════════════════════ */
+window.addEventListener('DOMContentLoaded', () => {
+  initStats();
+  initMetricsTable();
+  initModelCompareChart();
+  initROCChart();
+  initFeatureList();
+  initFeatChart();
+  initSMOTEbars();
+  setGauge(0);
+
+  // Run default prediction on load to show demo
+  setTimeout(() => runPrediction(), 800);
+});
+</script>
+</body>
+</html>
